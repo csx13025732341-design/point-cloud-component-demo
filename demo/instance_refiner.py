@@ -55,8 +55,8 @@ def _split_oversized_candidates(
     candidates: list[np.ndarray],
     min_points: int,
 ) -> list[np.ndarray]:
-    if len(candidates) != 1:
-        return [np.asarray(indices, dtype=np.int64) for indices in candidates]
+    if not candidates:
+        return []
 
     split_results: list[np.ndarray] = []
     oversized_threshold = max(min_points * 4, 200)
@@ -93,7 +93,10 @@ def _split_oversized_candidates(
         right_mask = axis_values > threshold
         left = indices[left_mask]
         right = indices[right_mask]
-        if len(left) >= min_points and len(right) >= min_points:
+        smaller_side = min(len(left), len(right))
+        split_balance = float(smaller_side) / float(len(indices))
+        min_split_balance = 0.2
+        if len(left) >= min_points and len(right) >= min_points and split_balance >= min_split_balance:
             split_results.append(np.asarray(left, dtype=np.int64))
             split_results.append(np.asarray(right, dtype=np.int64))
         else:

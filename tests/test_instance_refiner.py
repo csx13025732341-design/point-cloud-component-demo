@@ -57,3 +57,23 @@ def test_does_not_split_single_continuous_elongated_structure() -> None:
 
     assert len(refined) == 1
     assert set(refined[0].tolist()) == set(range(len(points)))
+
+
+def test_splits_oversized_candidate_with_other_candidates_present() -> None:
+    left = np.array([[float(i), 0.0, 0.0] for i in range(120)], dtype=float)
+    right = np.array([[float(i), 0.0, 0.0] for i in range(120, 240)], dtype=float)
+    right[:, 0] += 300.0
+    small = np.array([[700.0 + float(i), 0.0, 0.0] for i in range(50)], dtype=float)
+    points = np.vstack([left, right, small])
+
+    oversized = np.arange(0, len(left) + len(right), dtype=np.int64)
+    non_oversized = np.arange(len(left) + len(right), len(points), dtype=np.int64)
+    refined = refine_instances(points, [oversized, non_oversized], min_points=40)
+
+    assert len(refined) == 3
+    refined_sets = {frozenset(indices.tolist()) for indices in refined}
+    assert refined_sets == {
+        frozenset(range(0, len(left))),
+        frozenset(range(len(left), len(left) + len(right))),
+        frozenset(range(len(left) + len(right), len(points))),
+    }
