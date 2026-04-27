@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 
 import numpy as np
+import open3d as o3d
 
 from demo.axis_graph import build_axis_graph
 from demo.candidate_segmentation import segment_candidates
@@ -21,9 +22,17 @@ from demo.topology_split import split_by_topology
 def _assign_points_to_axis_nodes(points: np.ndarray, node_centers: np.ndarray) -> np.ndarray:
     if len(node_centers) == 0:
         raise ValueError("axis graph has no nodes")
-    delta = points[:, None, :] - node_centers[None, :, :]
-    dist2 = np.sum(delta * delta, axis=2)
-    return np.argmin(dist2, axis=1)
+    node_cloud = o3d.geometry.PointCloud()
+    node_cloud.points = o3d.utility.Vector3dVector(np.asarray(node_centers, dtype=np.float64))
+    tree = o3d.geometry.KDTreeFlann(node_cloud)
+
+    nearest = np.empty(len(points), dtype=np.int64)
+    for point_idx, point in enumerate(points):
+        count, idx, _ = tree.search_knn_vector_3d(np.asarray(point, dtype=np.float64), 1)
+        if count < 1:
+            raise ValueError("failed to map point to nearest axis node")
+        nearest[point_idx] = int(idx[0])
+    return nearest
 
 
 def _skeleton_first_candidates(
@@ -40,15 +49,17 @@ def _skeleton_first_candidates(
     node_part_sets = [set(int(node_idx) for node_idx in part) for part in node_parts]
 
     candidates: list[np.ndarray] = []
+    retained_node_sets: list[set[int]] = []
     for node_set in node_part_sets:
         local_indices = np.flatnonzero(np.isin(node_to_point, list(node_set)))
         if len(local_indices) >= params.min_cluster_points:
             candidates.append(local_indices)
+            retained_node_sets.append(node_set)
     if not candidates:
         raise ValueError("skeleton-first candidate mapping produced no valid components")
 
     node_to_component: dict[int, int] = {}
-    for component_idx, node_set in enumerate(node_part_sets):
+    for component_idx, node_set in enumerate(retained_node_sets):
         for node_idx in node_set:
             node_to_component[node_idx] = component_idx
 
@@ -71,7 +82,7 @@ def segment_point_cloud_data(
     component_adjacency: list[tuple[int, int]] = []
     try:
         candidates, component_adjacency = _skeleton_first_candidates(data, params)
-    except Exception:
+    except ValueError:
         candidates = segment_candidates(data, params)
     candidates = refine_instances(data.points, candidates, params.min_cluster_points)
     components: list[ComponentCandidate] = []
