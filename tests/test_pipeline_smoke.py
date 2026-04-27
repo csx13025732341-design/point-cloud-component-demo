@@ -22,4 +22,6 @@ def test_pipeline_segments_synthetic_cloud(tmp_path) -> None:
     assert components
     assert all(isinstance(c.component_id, int) for c in components)
     assert all(c.component_type in {"pipe", "flange", "elbow", "unknown"} for c in components)
+    assert all(0.0 <= c.confidence <= 1.0 for c in components)
+    assert all(len(c.point_indices) > 0 for c in components)
     assert components[0].component_type in {"pipe", "unknown"}
