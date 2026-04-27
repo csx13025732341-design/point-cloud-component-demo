@@ -56,3 +56,29 @@ def test_small_fragment_merges_back():
 
     assert 1 not in merged_sizes
     assert sum(merged_sizes) == len(graph.nodes)
+
+
+def test_straight_chain_with_permissive_thresholds_stays_connected():
+    directions = [np.array([1.0, 0.0, 0.0], dtype=np.float64)] * 6
+    graph = _make_graph(directions)
+
+    parts = split_by_topology(graph, direction_deg=180.0, radius_jump=10.0, min_len=2)
+
+    assert parts == [list(range(6))]
+
+
+def test_merge_back_iterates_until_stable_without_bad_remerge():
+    directions = (
+        [np.array([1.0, 0.0, 0.0], dtype=np.float64)] * 2
+        + [np.array([0.0, 1.0, 0.0], dtype=np.float64)] * 2
+        + [np.array([0.0, 0.0, 1.0], dtype=np.float64)] * 3
+    )
+    graph = _make_graph(directions)
+    # Direction cuts create [0,1] (tiny), [2,3] (tiny), [4,5,6] (non-tiny).
+    # [0,1] should merge into [2,3], growing it above min_len. That grown component
+    # must not be processed again as if still tiny in the same merge round.
+    graph.edges = [(i, i + 1) for i in range(len(directions) - 1)]
+
+    parts = split_by_topology(graph, direction_deg=30.0, radius_jump=10.0, min_len=3)
+
+    assert parts == [[0, 1, 2, 3], [4, 5, 6]]

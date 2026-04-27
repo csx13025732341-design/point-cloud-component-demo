@@ -67,7 +67,9 @@ def split_by_topology(axis_graph, direction_deg=30.0, radius_jump=1.4, min_len=2
         node_a = axis_graph.nodes[a]
         node_b = axis_graph.nodes[b]
 
-        topology_break = degrees[a] != 2 or degrees[b] != 2
+        # Use true branch points as topology split signals; simple path endpoints should
+        # not be cut just because their degree differs from 2.
+        topology_break = degrees[a] > 2 or degrees[b] > 2
         direction_break = _should_cut_direction(node_a.direction, node_b.direction, direction_deg)
         radius_break = _should_cut_radius(node_a.radius, node_b.radius, radius_jump)
 
@@ -80,34 +82,47 @@ def split_by_topology(axis_graph, direction_deg=30.0, radius_jump=1.4, min_len=2
         return components
 
     # Merge tiny pieces back to the strongest adjacent component via original edges.
-    node_to_component = {}
-    for comp_idx, comp in enumerate(components):
-        for node in comp:
-            node_to_component[node] = comp_idx
+    # Recompute tiny components each round until no further merges are possible.
+    while True:
+        node_to_component: dict[int, int] = {}
+        for comp_idx, comp in enumerate(components):
+            for node in comp:
+                node_to_component[node] = comp_idx
 
-    tiny_indices = [i for i, comp in enumerate(components) if len(comp) < min_len]
-    for tiny_idx in tiny_indices:
-        if len(components[tiny_idx]) == 0:
-            continue
-        neighbor_counts: dict[int, int] = {}
-        for node in components[tiny_idx]:
-            for neighbor in base_adjacency[node]:
-                target = node_to_component.get(neighbor)
-                if target is None or target == tiny_idx:
-                    continue
-                neighbor_counts[target] = neighbor_counts.get(target, 0) + 1
+        tiny_indices = [i for i, comp in enumerate(components) if 0 < len(comp) < min_len]
+        if not tiny_indices:
+            break
 
-        if not neighbor_counts:
-            continue
+        merged_any = False
+        for tiny_idx in tiny_indices:
+            if len(components[tiny_idx]) == 0 or len(components[tiny_idx]) >= min_len:
+                continue
 
-        target_idx = max(
-            neighbor_counts,
-            key=lambda idx: (neighbor_counts[idx], len(components[idx]), -idx),
-        )
-        components[target_idx].extend(components[tiny_idx])
-        for node in components[tiny_idx]:
-            node_to_component[node] = target_idx
-        components[tiny_idx] = []
+            neighbor_counts: dict[int, int] = {}
+            for node in components[tiny_idx]:
+                for neighbor in base_adjacency[node]:
+                    target = node_to_component.get(neighbor)
+                    if target is None or target == tiny_idx or len(components[target]) == 0:
+                        continue
+                    neighbor_counts[target] = neighbor_counts.get(target, 0) + 1
+
+            if not neighbor_counts:
+                continue
+
+            non_tiny_targets = [idx for idx in neighbor_counts if len(components[idx]) >= min_len]
+            candidate_targets = non_tiny_targets if non_tiny_targets else list(neighbor_counts.keys())
+            target_idx = max(
+                candidate_targets,
+                key=lambda idx: (neighbor_counts[idx], len(components[idx]), -idx),
+            )
+            components[target_idx].extend(components[tiny_idx])
+            for node in components[tiny_idx]:
+                node_to_component[node] = target_idx
+            components[tiny_idx] = []
+            merged_any = True
+
+        if not merged_any:
+            break
 
     merged = [sorted(comp) for comp in components if comp]
     merged.sort(key=lambda comp: comp[0])
