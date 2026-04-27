@@ -65,3 +65,38 @@ def test_pipeline_does_not_excessively_split_single_pipe(tmp_path) -> None:
 
     # A continuous synthetic pipe should not fragment into many components.
     assert 1 <= len(components) <= 2
+
+
+def test_pipeline_runs_skeleton_first_path(tmp_path, monkeypatch) -> None:
+    t = np.linspace(0, 200, 500)
+    a = np.linspace(0, 8 * np.pi, 500)
+    pipe = np.column_stack([t, 8 * np.cos(a), 8 * np.sin(a)])
+    data = PointCloudData(
+        points=pipe,
+        original_indices=np.arange(len(pipe)),
+        source_path=tmp_path / "skeleton_first.ply",
+    )
+    params = SegmentationParams(voxel_size=6.0, cluster_eps=15.0, min_cluster_points=20)
+
+    calls = {"axis": 0, "split": 0}
+
+    class _AxisGraph:
+        def __init__(self) -> None:
+            self.nodes = [type("N", (), {"center": p}) for p in pipe]
+            self.edges = []
+
+    def fake_axis_graph(points, voxel_size):
+        calls["axis"] += 1
+        return _AxisGraph()
+
+    def fake_split(axis_graph, direction_deg=30.0, radius_jump=1.4, min_len=20):
+        calls["split"] += 1
+        return [np.arange(len(pipe))]
+
+    monkeypatch.setattr("demo.segment_pipeline.build_axis_graph", fake_axis_graph)
+    monkeypatch.setattr("demo.segment_pipeline.split_by_topology", fake_split)
+
+    components = segment_point_cloud_data(data, params)
+    assert components
+    assert calls["axis"] == 1
+    assert calls["split"] == 1
