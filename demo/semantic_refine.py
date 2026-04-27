@@ -5,13 +5,15 @@ from collections import defaultdict
 
 def _parse_label_and_confidence(raw_label: str) -> tuple[str, float]:
     if ":" not in raw_label:
-        return raw_label, 1.0
+        return raw_label.strip(), 1.0
 
     label, confidence_text = raw_label.rsplit(":", 1)
+    label = label.strip()
+    confidence_text = confidence_text.strip()
     try:
         confidence = float(confidence_text)
     except ValueError:
-        return raw_label, 1.0
+        return label, 1.0
     return label, max(0.0, confidence)
 
 

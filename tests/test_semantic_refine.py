@@ -1,4 +1,4 @@
-from demo.semantic_refine import smooth_semantic_labels
+from demo.semantic_refine import _parse_label_and_confidence, smooth_semantic_labels
 
 
 def test_smoothing_reduces_single_node_label_flicker():
@@ -26,3 +26,17 @@ def test_unknown_bias_preserves_unknown_when_evidence_is_weak():
     out = smooth_semantic_labels(labels, edges, unknown_bias=0.6)
 
     assert out[1] == "unknown"
+
+
+def test_parse_label_and_confidence_falls_back_for_malformed_confidence():
+    label, confidence = _parse_label_and_confidence("pipe:bad")
+
+    assert label == "pipe"
+    assert confidence == 1.0
+
+
+def test_parse_label_and_confidence_trims_whitespace():
+    label, confidence = _parse_label_and_confidence("  pipe  : 0.25 ")
+
+    assert label == "pipe"
+    assert confidence == 0.25
