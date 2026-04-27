@@ -25,3 +25,24 @@ def test_pipeline_segments_synthetic_cloud(tmp_path) -> None:
     assert all(0.0 <= c.confidence <= 1.0 for c in components)
     assert all(len(c.point_indices) > 0 for c in components)
     assert components[0].component_type in {"pipe", "unknown"}
+
+
+def test_pipeline_segments_disconnected_groups_into_multiple_components(tmp_path) -> None:
+    t = np.linspace(0, 60, 500)
+    a = np.linspace(0, 6 * np.pi, 500)
+
+    group_a = np.column_stack([t, 7 * np.cos(a), 7 * np.sin(a)])
+    group_b = np.column_stack([t + 120.0, 7 * np.cos(a), 7 * np.sin(a)])
+    points = np.vstack([group_a, group_b])
+
+    data = PointCloudData(
+        points=points,
+        original_indices=np.arange(len(points)),
+        source_path=tmp_path / "disconnected.ply",
+    )
+    components = segment_point_cloud_data(
+        data,
+        SegmentationParams(voxel_size=0.0, cluster_eps=140.0, min_cluster_points=20),
+    )
+
+    assert len(components) >= 2
