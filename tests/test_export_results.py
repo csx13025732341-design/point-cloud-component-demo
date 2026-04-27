@@ -38,7 +38,7 @@ def test_export_all_writes_debug_metadata_when_enabled(tmp_path) -> None:
     features = compute_candidate_features(points)
     component = build_component(0, np.array([0, 1, 2, 3]), features)
 
-    debug_graph_path = tmp_path / "debug_axis_graph.ply"
+    debug_graph_path = tmp_path / "nested" / "debug_axis_graph.ply"
     export_all(
         tmp_path,
         data,
@@ -49,5 +49,5 @@ def test_export_all_writes_debug_metadata_when_enabled(tmp_path) -> None:
 
     payload = json.loads((tmp_path / "components.json").read_text(encoding="utf-8"))
     assert "debug" in payload
-    assert payload["debug"]["axis_graph_path"] == "debug_axis_graph.ply"
+    assert payload["debug"]["axis_graph_path"] == str(debug_graph_path)
     assert payload["debug"]["enabled"] is True

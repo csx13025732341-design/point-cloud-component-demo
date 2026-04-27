@@ -38,7 +38,7 @@ def export_all(
     if debug_enabled and resolved_debug_axis_graph_path is not None:
         debug_payload = {
             "enabled": True,
-            "axis_graph_path": resolved_debug_axis_graph_path.name,
+            "axis_graph_path": str(resolved_debug_axis_graph_path),
         }
     write_components_json(
         root / "components.json",
