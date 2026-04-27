@@ -31,11 +31,22 @@ def _merge_tiny_fragments(
     large_centroids = [_centroid(points, indices) for indices in merged]
     for fragment in tiny:
         fragment_center = _centroid(points, fragment)
-        nearest_idx = int(
-            np.argmin([np.linalg.norm(fragment_center - center) for center in large_centroids])
+        distances = np.asarray(
+            [np.linalg.norm(fragment_center - center) for center in large_centroids],
+            dtype=float,
         )
-        merged[nearest_idx] = np.unique(np.concatenate([merged[nearest_idx], fragment])).astype(np.int64)
-        large_centroids[nearest_idx] = _centroid(points, merged[nearest_idx])
+        nearest_idx = int(np.argmin(distances))
+        nearest_distance = float(distances[nearest_idx])
+        nearest_scale = _component_scale(points, merged[nearest_idx], large_centroids[nearest_idx])
+
+        # Only absorb tiny fragments when they are spatially close enough.
+        max_merge_distance = max(nearest_scale * 3.0, 1e-6)
+        if nearest_distance <= max_merge_distance:
+            merged[nearest_idx] = np.unique(np.concatenate([merged[nearest_idx], fragment])).astype(np.int64)
+            large_centroids[nearest_idx] = _centroid(points, merged[nearest_idx])
+        else:
+            merged.append(fragment.copy())
+            large_centroids.append(fragment_center)
     return merged
 
 
@@ -62,9 +73,24 @@ def _split_oversized_candidates(
             continue
 
         axis_values = cluster_points[:, dominant_axis]
-        threshold = float(np.median(axis_values))
+        order = np.argsort(axis_values)
+        sorted_values = axis_values[order]
+        if len(sorted_values) < 2:
+            split_results.append(np.asarray(indices, dtype=np.int64))
+            continue
+
+        gaps = np.diff(sorted_values)
+        largest_gap_idx = int(np.argmax(gaps))
+        largest_gap = float(gaps[largest_gap_idx])
+        typical_gap = float(np.median(gaps))
+        gap_threshold = max(typical_gap * 5.0, float(axis_spreads[dominant_axis]) * 0.05)
+        if largest_gap <= gap_threshold:
+            split_results.append(np.asarray(indices, dtype=np.int64))
+            continue
+
+        threshold = float((sorted_values[largest_gap_idx] + sorted_values[largest_gap_idx + 1]) * 0.5)
         left_mask = axis_values <= threshold
-        right_mask = ~left_mask
+        right_mask = axis_values > threshold
         left = indices[left_mask]
         right = indices[right_mask]
         if len(left) >= min_points and len(right) >= min_points:
@@ -77,3 +103,10 @@ def _split_oversized_candidates(
 
 def _centroid(points: np.ndarray, indices: np.ndarray) -> np.ndarray:
     return points[indices].mean(axis=0)
+
+
+def _component_scale(points: np.ndarray, indices: np.ndarray, centroid: np.ndarray) -> float:
+    if len(indices) <= 1:
+        return 0.0
+    distances = np.linalg.norm(points[indices] - centroid, axis=1)
+    return float(np.percentile(distances, 90))

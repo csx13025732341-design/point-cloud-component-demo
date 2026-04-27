@@ -30,3 +30,30 @@ def test_keeps_two_far_components_separate() -> None:
         frozenset(range(0, len(first))),
         frozenset(range(len(first), len(points))),
     }
+
+
+def test_does_not_merge_far_tiny_fragment_into_distant_component() -> None:
+    large = np.array([[float(i), 0.0, 0.0] for i in range(18)], dtype=float)
+    tiny_far = np.array([[200.0, 0.0, 0.0], [200.3, 0.2, 0.0], [199.9, -0.2, 0.0]], dtype=float)
+    points = np.vstack([large, tiny_far])
+
+    candidates = [np.arange(0, len(large), dtype=np.int64), np.arange(len(large), len(points), dtype=np.int64)]
+    refined = refine_instances(points, candidates, min_points=10)
+
+    assert len(refined) == 2
+    refined_sets = {frozenset(indices.tolist()) for indices in refined}
+    assert refined_sets == {
+        frozenset(range(0, len(large))),
+        frozenset(range(len(large), len(points))),
+    }
+
+
+def test_does_not_split_single_continuous_elongated_structure() -> None:
+    elongated = np.array([[float(i), 0.0, 0.0] for i in range(240)], dtype=float)
+    points = elongated
+    candidates = [np.arange(0, len(points), dtype=np.int64)]
+
+    refined = refine_instances(points, candidates, min_points=40)
+
+    assert len(refined) == 1
+    assert set(refined[0].tolist()) == set(range(len(points)))
