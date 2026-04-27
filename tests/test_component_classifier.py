@@ -2,6 +2,7 @@ import numpy as np
 
 from demo.component_classifier import classify_features
 from demo.geometry_features import compute_candidate_features
+from demo.models import CandidateFeatures
 
 
 def test_classifies_long_stable_cylinder_as_pipe() -> None:
@@ -89,3 +90,28 @@ def test_ambiguous_component_can_fall_back_to_unknown() -> None:
     assert 0.0 <= conf <= 1.0
     assert all(0.0 <= value <= 1.0 for value in scores.values())
     assert ctype == "unknown"
+
+
+def test_pipe_like_segment_not_downgraded_to_unknown() -> None:
+    features = CandidateFeatures(
+        point_count=400,
+        bbox_min=np.array([0.0, 0.0, 0.0]),
+        bbox_max=np.array([1.0, 1.0, 1.0]),
+        centroid=np.array([0.5, 0.5, 0.5]),
+        eigenvalues=np.array([1.0, 0.4, 0.1]),
+        eigenvectors=np.eye(3),
+        length=150.0,
+        width=100.0,
+        height=35.0,
+        elongation=1.5,
+        flatness=2.6,
+        compactness=0.4,
+        radius_mean=12.0,
+        radius_std=4.2,
+        direction_change=0.04,
+    )
+
+    label, conf, _ = classify_features(features)
+
+    assert label in {"pipe", "elbow"}
+    assert conf > 0.15
