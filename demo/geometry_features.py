@@ -17,7 +17,14 @@ def compute_candidate_features(points: np.ndarray) -> CandidateFeatures:
     covariance = np.cov(centered, rowvar=False)
     eigenvalues, eigenvectors = np.linalg.eigh(covariance)
     order = np.argsort(eigenvalues)[::-1]
-    eigenvalues = np.maximum(eigenvalues[order], 1e-9)
+    sorted_eigenvalues = eigenvalues[order]
+    covariance_scale = max(
+        float(np.max(np.abs(sorted_eigenvalues))),
+        float(np.mean(np.abs(sorted_eigenvalues))),
+        float(np.finfo(float).eps),
+    )
+    stabilization_floor = covariance_scale * 1e-9
+    eigenvalues = np.maximum(sorted_eigenvalues, stabilization_floor)
     eigenvectors = eigenvectors[:, order]
 
     spans = np.sort(bbox_max - bbox_min)[::-1]

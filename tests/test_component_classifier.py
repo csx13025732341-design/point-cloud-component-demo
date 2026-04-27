@@ -16,9 +16,10 @@ def test_classifies_long_stable_cylinder_as_pipe() -> None:
 
 
 def test_classifies_short_wide_disk_as_flange() -> None:
-    a = np.linspace(0, 2 * np.pi, 500)
-    r = np.linspace(18, 25, 500)
-    z = np.linspace(-2, 2, 500)
+    rng = np.random.default_rng(7)
+    a = rng.uniform(0.0, 2 * np.pi, size=1200)
+    r = rng.uniform(18.0, 25.0, size=1200)
+    z = rng.uniform(-2.0, 2.0, size=1200)
     points = np.column_stack([r * np.cos(a), r * np.sin(a), z])
 
     result = classify_features(compute_candidate_features(points))
@@ -37,3 +38,42 @@ def test_elbow_like_points_have_nonzero_direction_change() -> None:
     features = compute_candidate_features(points)
 
     assert features.direction_change > 0.1
+
+
+def test_straight_noisy_cylinder_has_lower_direction_change_than_elbow() -> None:
+    rng = np.random.default_rng(11)
+    t = np.linspace(-120, 120, 1200)
+    a = rng.uniform(0.0, 2 * np.pi, size=t.size)
+    radius = 12.0 + rng.normal(0.0, 0.5, size=t.size)
+    straight_points = np.column_stack([t, radius * np.cos(a), radius * np.sin(a)])
+    straight_points += rng.normal(0.0, 0.3, size=straight_points.shape)
+
+    elbow_t = np.linspace(0, np.pi / 2, 1200)
+    elbow_points = np.column_stack(
+        [
+            120 * np.cos(elbow_t),
+            120 * np.sin(elbow_t),
+            rng.normal(0.0, 2.0, size=elbow_t.size),
+        ]
+    )
+
+    straight_features = compute_candidate_features(straight_points)
+    elbow_features = compute_candidate_features(elbow_points)
+
+    assert straight_features.direction_change < 0.08
+    assert straight_features.direction_change < elbow_features.direction_change
+
+
+def test_scaled_geometry_keeps_plausible_classification_signal() -> None:
+    t = np.linspace(-80, 80, 900)
+    a = np.linspace(0, 10 * np.pi, 900)
+    base_points = np.column_stack([t, 6 * np.cos(a), 6 * np.sin(a)])
+    scaled_points = base_points * 1e-4
+
+    base_result = classify_features(compute_candidate_features(base_points))
+    scaled_result = classify_features(compute_candidate_features(scaled_points))
+
+    assert base_result[2]["pipe"] > base_result[2]["flange"]
+    assert scaled_result[2]["pipe"] > scaled_result[2]["flange"]
+    assert base_result[0] in {"pipe", "elbow"}
+    assert scaled_result[0] in {"pipe", "elbow"}
