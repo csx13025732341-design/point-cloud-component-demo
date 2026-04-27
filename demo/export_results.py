@@ -17,12 +17,35 @@ CLASS_COLORS = {
 
 
 def export_all(
-    output_dir: str | Path, data: PointCloudData, components: list[ComponentCandidate]
+    output_dir: str | Path,
+    data: PointCloudData,
+    components: list[ComponentCandidate],
+    debug_enabled: bool = False,
+    debug_axis_graph_path: str | Path | None = None,
 ) -> None:
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
+    resolved_debug_axis_graph_path: Path | None = None
+    if debug_enabled:
+        resolved_debug_axis_graph_path = (
+            Path(debug_axis_graph_path)
+            if debug_axis_graph_path is not None
+            else root / "debug_axis_graph.ply"
+        )
+        write_debug_axis_graph(resolved_debug_axis_graph_path, data)
     write_colored_components(root / "colored_components.ply", data, components)
-    write_components_json(root / "components.json", str(data.source_path), components)
+    debug_payload: dict[str, object] | None = None
+    if debug_enabled and resolved_debug_axis_graph_path is not None:
+        debug_payload = {
+            "enabled": True,
+            "axis_graph_path": resolved_debug_axis_graph_path.name,
+        }
+    write_components_json(
+        root / "components.json",
+        str(data.source_path),
+        components,
+        debug=debug_payload,
+    )
     write_component_clouds(root / "components", data, components)
 
 
@@ -48,15 +71,28 @@ def write_component_clouds(
 
 
 def write_components_json(
-    path: str | Path, source: str, components: list[ComponentCandidate]
+    path: str | Path,
+    source: str,
+    components: list[ComponentCandidate],
+    debug: dict[str, object] | None = None,
 ) -> None:
     payload = {
         "source": source,
         "components": [_component_to_dict(component) for component in components],
     }
+    if debug is not None:
+        payload["debug"] = debug
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+
+def write_debug_axis_graph(path: str | Path, data: PointCloudData) -> None:
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Diagnostic output hook: currently writes processed cloud in a neutral color.
+    colors = np.tile(np.array([1.0, 1.0, 0.0]), (len(data.points), 1))
+    write_point_cloud(target, data.points, colors)
 
 
 def _component_to_dict(component: ComponentCandidate) -> dict[str, object]:

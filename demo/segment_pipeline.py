@@ -112,13 +112,21 @@ def run_pipeline(
     output_dir: str | Path,
     params: SegmentationParams,
     force_color_by_top_score: bool = False,
+    debug_export_axis_graph: bool = False,
+    debug_axis_graph_path: str | Path | None = None,
 ) -> list[ComponentCandidate]:
     raw = load_point_cloud(input_path)
     processed = preprocess_point_cloud(raw, params)
     components = segment_point_cloud_data(
         processed, params, force_color_by_top_score=force_color_by_top_score
     )
-    export_all(output_dir, processed, components)
+    export_all(
+        output_dir,
+        processed,
+        components,
+        debug_enabled=debug_export_axis_graph,
+        debug_axis_graph_path=debug_axis_graph_path,
+    )
     return components
 
 
@@ -135,6 +143,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--force-color-by-top-score",
         action="store_true",
         help="Keep top predicted class for visualization even below confidence threshold.",
+    )
+    parser.add_argument(
+        "--debug-export-axis-graph",
+        action="store_true",
+        help="Export diagnostic axis-graph cloud and include debug metadata in components.json.",
+    )
+    parser.add_argument(
+        "--debug-axis-graph-path",
+        default=None,
+        help="Optional output path for debug axis graph PLY (default: <output>/debug_axis_graph.ply).",
     )
     return parser
 
@@ -153,6 +171,8 @@ def main() -> None:
         args.output,
         params,
         force_color_by_top_score=args.force_color_by_top_score,
+        debug_export_axis_graph=args.debug_export_axis_graph,
+        debug_axis_graph_path=args.debug_axis_graph_path,
     )
     print(f"Exported {len(components)} components to {args.output}")
 
