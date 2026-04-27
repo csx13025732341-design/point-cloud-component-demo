@@ -45,4 +45,23 @@ def test_pipeline_segments_disconnected_groups_into_multiple_components(tmp_path
         SegmentationParams(voxel_size=0.0, cluster_eps=140.0, min_cluster_points=20),
     )
 
-    assert len(components) >= 2
+    assert len(components) == 2
+
+
+def test_pipeline_does_not_excessively_split_single_pipe(tmp_path) -> None:
+    t = np.linspace(0, 200, 600)
+    a = np.linspace(0, 8 * np.pi, 600)
+    pipe = np.column_stack([t, 8 * np.cos(a), 8 * np.sin(a)])
+    data = PointCloudData(
+        points=pipe,
+        original_indices=np.arange(len(pipe)),
+        source_path=tmp_path / "single_pipe.ply",
+    )
+
+    components = segment_point_cloud_data(
+        data,
+        SegmentationParams(voxel_size=0.0, cluster_eps=15.0, min_cluster_points=20),
+    )
+
+    # A continuous synthetic pipe should not fragment into many components.
+    assert 1 <= len(components) <= 2

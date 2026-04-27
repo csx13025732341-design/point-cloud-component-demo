@@ -23,7 +23,7 @@ def segment_candidates(data: PointCloudData, params: SegmentationParams) -> list
             data.points,
             candidates[0],
             max(params.cluster_eps * 0.35, 1.0),
-            max(20, params.min_cluster_points // 2),
+            max(2, params.min_cluster_points // 2),
         )
         if len(refined) > 1:
             candidates = refined
