@@ -77,3 +77,15 @@ def test_scaled_geometry_keeps_plausible_classification_signal() -> None:
     assert scaled_result[2]["pipe"] > scaled_result[2]["flange"]
     assert base_result[0] in {"pipe", "elbow"}
     assert scaled_result[0] in {"pipe", "elbow"}
+
+
+def test_ambiguous_component_can_fall_back_to_unknown() -> None:
+    rng = np.random.default_rng(123)
+    points = rng.normal(0.0, 1.0, size=(300, 3))
+
+    ctype, conf, scores = classify_features(compute_candidate_features(points))
+
+    assert ctype in {"unknown", "pipe", "flange", "elbow"}
+    assert 0.0 <= conf <= 1.0
+    assert all(0.0 <= value <= 1.0 for value in scores.values())
+    assert ctype == "unknown"
