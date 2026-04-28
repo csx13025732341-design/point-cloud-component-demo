@@ -40,7 +40,12 @@ def _skeleton_first_candidates(
     params: SegmentationParams,
 ) -> tuple[list[np.ndarray], list[tuple[int, int]]]:
     axis_graph = build_axis_graph(data.points, params.voxel_size)
-    node_parts = split_by_topology(axis_graph, min_len=max(2, params.min_cluster_points // 4))
+    node_parts = split_by_topology(
+        axis_graph,
+        direction_deg=params.topology_direction_deg,
+        radius_jump=params.topology_radius_jump,
+        min_len=max(2, params.min_cluster_points // 4),
+    )
     if not node_parts:
         raise ValueError("topology split produced no components")
 
@@ -140,6 +145,18 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-cluster-points", type=int, default=80)
     parser.add_argument("--confidence-threshold", type=float, default=0.15)
     parser.add_argument(
+        "--topology-direction-deg",
+        type=float,
+        default=SegmentationParams.topology_direction_deg,
+        help="Skeleton-first split: cut edge when axis directions differ more than this angle.",
+    )
+    parser.add_argument(
+        "--topology-radius-jump",
+        type=float,
+        default=SegmentationParams.topology_radius_jump,
+        help="Skeleton-first split: cut edge when radius ratio exceeds this factor.",
+    )
+    parser.add_argument(
         "--force-color-by-top-score",
         action="store_true",
         help="Keep top predicted class for visualization even below confidence threshold.",
@@ -165,6 +182,8 @@ def main() -> None:
         cluster_eps=args.cluster_eps,
         min_cluster_points=args.min_cluster_points,
         confidence_threshold=args.confidence_threshold,
+        topology_direction_deg=args.topology_direction_deg,
+        topology_radius_jump=args.topology_radius_jump,
     )
     components = run_pipeline(
         args.input,

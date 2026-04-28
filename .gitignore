@@ -1,1 +1,9 @@
 .worktrees/
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+outputs*/
+outputs_compare*/
+outputs_compare_vox*/

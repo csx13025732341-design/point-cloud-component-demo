@@ -17,6 +17,9 @@ class SegmentationParams:
     min_cluster_points: int = 80
     confidence_threshold: float = 0.15
     max_nn: int = 30
+    # Skeleton-first topology split: slightly stricter defaults reduce flange/elbow adhesion.
+    topology_direction_deg: float = 22.0
+    topology_radius_jump: float = 1.28
 
 
 @dataclass
