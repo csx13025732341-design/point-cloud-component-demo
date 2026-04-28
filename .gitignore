@@ -1,3 +1,9 @@
 .worktrees/
 
 __pycache__/
+.pytest_cache/
+
+# Semantic DL / local experiment outputs (checkpoints, exports)
+runs/
+outputs_dl_semantic/
+outputs_dl_semantic_smoke/
