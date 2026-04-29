@@ -42,8 +42,10 @@ def export_semantic_run(
         raise ValueError("xyz must be shaped (N, 3)")
     if lab.shape != (pts.shape[0],):
         raise ValueError("labels length must match xyz rows")
+    if len(class_names) != len(class_rgb):
+        raise ValueError("class_names length must match class_rgb length")
 
-    pal = np.asarray(class_rgb, dtype=np.uint8)
+    pal = np.asarray(class_rgb)
     if pal.ndim != 2 or pal.shape[1] != 3:
         raise ValueError("class_rgb must be shaped (C, 3)")
     if lab.size and (lab.min() < 0 or lab.max() >= pal.shape[0]):

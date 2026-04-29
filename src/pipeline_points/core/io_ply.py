@@ -18,14 +18,48 @@ def load_xyz(path: str | Path) -> np.ndarray:
 
 def save_colored_ply(path: str | Path, xyz: np.ndarray, rgb_uint8: np.ndarray) -> None:
     pts = np.asarray(xyz, dtype=np.float32)
-    rgb = np.asarray(rgb_uint8, dtype=np.uint8)
+    rgb_raw = np.asarray(rgb_uint8)
     if pts.ndim != 2 or pts.shape[1] != 3:
         raise ValueError("xyz must be shaped (N, 3)")
-    if rgb.shape != pts.shape:
+    if rgb_raw.shape != pts.shape:
         raise ValueError("rgb_uint8 must be shaped (N, 3)")
+    if not (
+        np.issubdtype(rgb_raw.dtype, np.integer)
+        or np.issubdtype(rgb_raw.dtype, np.floating)
+    ):
+        raise ValueError("rgb_uint8 must contain numeric integer values")
+    if not np.isfinite(rgb_raw).all():
+        raise ValueError("rgb_uint8 must contain finite integer values")
+    if not np.equal(rgb_raw, np.floor(rgb_raw)).all():
+        raise ValueError("rgb_uint8 must contain integer values")
+    if ((rgb_raw < 0) | (rgb_raw > 255)).any():
+        raise ValueError("rgb_uint8 values must be in range 0..255")
+
+    rgb = rgb_raw.astype(np.uint8)
 
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
+    if pts.shape[0] == 0:
+        p.write_text(
+            "\n".join(
+                [
+                    "ply",
+                    "format ascii 1.0",
+                    "element vertex 0",
+                    "property float x",
+                    "property float y",
+                    "property float z",
+                    "property uchar red",
+                    "property uchar green",
+                    "property uchar blue",
+                    "end_header",
+                    "",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        return
+
     pc = o3d.geometry.PointCloud()
     pc.points = o3d.utility.Vector3dVector(pts.astype(np.float64))
     pc.colors = o3d.utility.Vector3dVector(rgb.astype(np.float64) / 255.0)
