@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -89,16 +90,53 @@ def _read_yaml(path: str | Path) -> dict[str, Any]:
     return data
 
 
+def _parse_colors(
+    raw_colors: Any,
+    classes: list[str],
+) -> dict[str, tuple[int, int, int]]:
+    if not isinstance(raw_colors, Mapping):
+        raise ValueError("colors must be a mapping")
+
+    expected = set(classes)
+    actual = set(raw_colors)
+    missing = sorted(expected - actual)
+    extra = sorted(actual - expected)
+    if missing or extra:
+        details: list[str] = []
+        if missing:
+            details.append(f"missing keys: {missing}")
+        if extra:
+            details.append(f"extra keys: {extra}")
+        raise ValueError(f"color keys must exactly match classes ({'; '.join(details)})")
+
+    colors: dict[str, tuple[int, int, int]] = {}
+    for name in classes:
+        raw_value = raw_colors[name]
+        if (
+            not isinstance(raw_value, Sequence)
+            or isinstance(raw_value, (str, bytes))
+            or len(raw_value) != 3
+        ):
+            raise ValueError(f"color for {name!r} must be a sequence of exactly 3 channels")
+
+        channels: list[int] = []
+        for channel in raw_value:
+            if not isinstance(channel, int) or isinstance(channel, bool):
+                raise ValueError(f"color channel for {name!r} must be an integer")
+            if not 0 <= channel <= 255:
+                raise ValueError(f"color channel for {name!r} must be in range 0..255")
+            channels.append(channel)
+        colors[name] = (channels[0], channels[1], channels[2])
+    return colors
+
+
 def load_dataset_config(path: str | Path) -> DatasetConfig:
     raw = _read_yaml(path)
     classes = list(raw["classes"])
     if classes != CLASS_NAMES:
         raise ValueError(f"classes must be {CLASS_NAMES}")
 
-    colors = {
-        name: tuple(int(v) for v in raw["colors"][name])
-        for name in classes
-    }
+    colors = _parse_colors(raw["colors"], classes)
     data_root = resolve_repo_path(raw["data_root"])
     train = [LabeledCloud(path=item["path"], label=item["label"]) for item in raw["train"]]
     val = [LabeledCloud(path=item["path"], label=item["label"]) for item in raw["val"]]
