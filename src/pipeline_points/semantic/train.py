@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +11,12 @@ import torch.nn.functional as F
 
 from pipeline_points.core.io_ply import load_xyz
 from pipeline_points.semantic.augment import augment_training_xyz
-from pipeline_points.semantic.config import DatasetConfig, load_experiment_config
+from pipeline_points.semantic.config import (
+    CLASS_UNKNOWN,
+    DatasetConfig,
+    LabeledCloud,
+    load_experiment_config,
+)
 from pipeline_points.semantic.dataset import label_index, sample_points
 from pipeline_points.semantic.mixed_batch import merge_two_clouds_with_boundary_unknown
 from pipeline_points.semantic.model import PointNetSeg
@@ -30,20 +36,64 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
+def _cloud_path(dataset: DatasetConfig, item: LabeledCloud) -> Path:
+    return dataset.data_root / item.path
+
+
+def _normalized_cloud_path(dataset: DatasetConfig, item: LabeledCloud) -> Path:
+    path = os.path.normpath(str(_cloud_path(dataset, item)))
+    return Path(os.path.normcase(path))
+
+
 def build_train_pairs(dataset: DatasetConfig) -> list[tuple[Path, int]]:
-    val_names = {Path(item.path).name for item in dataset.val}
+    val_paths = {_normalized_cloud_path(dataset, item) for item in dataset.val}
     return [
-        (dataset.data_root / item.path, label_index(dataset, item.label))
+        (_cloud_path(dataset, item), label_index(dataset, item.label))
         for item in dataset.train
-        if Path(item.path).name not in val_names
+        if _normalized_cloud_path(dataset, item) not in val_paths
     ]
 
 
 def build_val_pairs(dataset: DatasetConfig) -> list[tuple[Path, int]]:
     return [
-        (dataset.data_root / item.path, label_index(dataset, item.label))
+        (_cloud_path(dataset, item), label_index(dataset, item.label))
         for item in dataset.val
     ]
+
+
+def validate_training_setup(
+    *,
+    train_pairs: list[tuple[Path, int]],
+    val_pairs: list[tuple[Path, int]],
+    epochs: int,
+    batch_points: int,
+    mixed_fraction: float,
+    delta: float,
+    lr: float,
+    device_name: str,
+) -> None:
+    if not train_pairs:
+        raise ValueError("train split is empty")
+    if not val_pairs:
+        raise ValueError("val split is empty")
+    bad_labels = sorted({label for _, label in train_pairs if not 0 <= label < CLASS_UNKNOWN})
+    if bad_labels:
+        raise ValueError(
+            f"train labels must be known source class ids 0..{CLASS_UNKNOWN - 1}; "
+            f"got {bad_labels}"
+        )
+    if epochs < 1:
+        raise ValueError("epochs must be at least 1")
+    if batch_points < 2:
+        raise ValueError("batch_points must be at least 2")
+    if not 0 <= mixed_fraction <= 1:
+        raise ValueError("mixed_fraction must be in range 0..1")
+    if delta <= 0:
+        raise ValueError("delta must be positive")
+    if lr <= 0:
+        raise ValueError("lr must be positive")
+    if device_name == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA requested but torch.cuda.is_available() is false")
 
 
 def _random_path_for_class(
@@ -67,13 +117,17 @@ def _train_step_batch(
     if not train_pairs:
         raise ValueError("train_pairs must not be empty")
 
-    labels_present = sorted({label for _, label in train_pairs})
+    source_pairs = [(path, label) for path, label in train_pairs if 0 <= label < CLASS_UNKNOWN]
+    if not source_pairs:
+        raise ValueError("train_pairs must include at least one known source class")
+
+    labels_present = sorted({label for _, label in source_pairs})
     use_mixed = len(labels_present) >= 2 and rng.random() < mixed_fraction
     if use_mixed:
         a, b = rng.choice(labels_present, size=2, replace=False)
         class_a, class_b = int(a), int(b)
-        path_a = _random_path_for_class(train_pairs, class_a, rng)
-        path_b = _random_path_for_class(train_pairs, class_b, rng)
+        path_a = _random_path_for_class(source_pairs, class_a, rng)
+        path_b = _random_path_for_class(source_pairs, class_b, rng)
         return merge_two_clouds_with_boundary_unknown(
             cache[path_a],
             class_a,
@@ -84,7 +138,7 @@ def _train_step_batch(
             seed=int(rng.integers(1 << 30)),
         )
 
-    path, file_label = train_pairs[int(rng.integers(0, len(train_pairs)))]
+    path, file_label = source_pairs[int(rng.integers(0, len(source_pairs)))]
     pts = sample_points(
         cache[path],
         batch_points,
@@ -114,6 +168,40 @@ def _checkpoint_args(
     }
 
 
+def _path_string(path: Path) -> str:
+    return path.as_posix()
+
+
+def _checkpoint_payload(
+    *,
+    model_state: dict[str, Any],
+    model_name: str,
+    class_names: list[str],
+    class_rgb: list[tuple[int, int, int]],
+    dataset_config: Path,
+    experiment_config: Path,
+    train_pairs: list[tuple[Path, int]],
+    val_pairs: list[tuple[Path, int]],
+    args: dict[str, Any],
+    best_val: float,
+    best_epoch: int,
+) -> dict[str, Any]:
+    return {
+        "checkpoint_version": 1,
+        "model": model_state,
+        "model_name": model_name,
+        "class_names": list(class_names),
+        "class_rgb": list(class_rgb),
+        "dataset_config": _path_string(dataset_config),
+        "experiment_config": _path_string(experiment_config),
+        "train_files": [_path_string(path) for path, _ in train_pairs],
+        "val_files": [_path_string(path) for path, _ in val_pairs],
+        "args": dict(args),
+        "best_val": float(best_val),
+        "best_epoch": int(best_epoch),
+    }
+
+
 def main() -> None:
     args = parse_args()
     cfg = load_experiment_config(args.config)
@@ -135,14 +223,20 @@ def main() -> None:
 
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
-    device = torch.device(device_name)
 
     train_pairs = build_train_pairs(cfg.dataset)
     val_pairs = build_val_pairs(cfg.dataset)
-    if not train_pairs:
-        raise RuntimeError("train split is empty")
-    if not val_pairs:
-        raise RuntimeError("val split is empty")
+    validate_training_setup(
+        train_pairs=train_pairs,
+        val_pairs=val_pairs,
+        epochs=epochs,
+        batch_points=batch_points,
+        mixed_fraction=mixed_fraction,
+        delta=delta,
+        lr=lr,
+        device_name=device_name,
+    )
+    device = torch.device(device_name)
 
     all_paths = sorted(
         {path for path, _ in [*train_pairs, *val_pairs]},
@@ -157,6 +251,7 @@ def main() -> None:
     steps_per_epoch = max(64, 24 * len(train_pairs))
     out_dir.mkdir(parents=True, exist_ok=True)
     best_val = float("inf")
+    best_epoch = -1
 
     for epoch in range(epochs):
         model.train()
@@ -207,15 +302,18 @@ def main() -> None:
 
         if val_loss < best_val:
             best_val = val_loss
+            best_epoch = epoch
             torch.save(
-                {
-                    "model": model.state_dict(),
-                    "class_names": list(cfg.dataset.classes),
-                    "class_rgb": list(cfg.dataset.class_rgb),
-                    "dataset_config": str(cfg.dataset_path),
-                    "train_files": [str(path) for path, _ in train_pairs],
-                    "val_files": [str(path) for path, _ in val_pairs],
-                    "args": _checkpoint_args(
+                _checkpoint_payload(
+                    model_state=model.state_dict(),
+                    model_name=cfg.model.name,
+                    class_names=list(cfg.dataset.classes),
+                    class_rgb=list(cfg.dataset.class_rgb),
+                    dataset_config=cfg.dataset_path,
+                    experiment_config=args.config,
+                    train_pairs=train_pairs,
+                    val_pairs=val_pairs,
+                    args=_checkpoint_args(
                         d_feat=cfg.model.d_feat,
                         batch_points=batch_points,
                         mixed_fraction=mixed_fraction,
@@ -224,7 +322,9 @@ def main() -> None:
                         seed=seed,
                         device=device_name,
                     ),
-                },
+                    best_val=best_val,
+                    best_epoch=best_epoch,
+                ),
                 out_dir / "checkpoint.pt",
             )
 
