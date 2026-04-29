@@ -8,7 +8,10 @@
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+$env:PYTHONPATH="src"
 ```
+
+后续训练和推理命令都在这个已激活、已设置 `PYTHONPATH` 的 shell 中运行。Linux/macOS 可使用 `export PYTHONPATH=src`。
 
 ## 数据放置
 
