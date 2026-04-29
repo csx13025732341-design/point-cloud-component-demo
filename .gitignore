@@ -3,7 +3,12 @@
 __pycache__/
 .pytest_cache/
 
-# Semantic DL / local experiment outputs (checkpoints, exports)
+# Local data and experiment outputs
+data/raw/
 runs/
+outputs/
 outputs_dl_semantic/
 outputs_dl_semantic_smoke/
+
+# Local brainstorming companion state
+.superpowers/

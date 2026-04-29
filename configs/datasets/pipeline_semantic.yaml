@@ -1,0 +1,41 @@
+classes:
+  - pipe
+  - flange
+  - elbow
+  - unknown
+colors:
+  pipe: [0, 120, 255]
+  flange: [255, 60, 60]
+  elbow: [60, 200, 80]
+  unknown: [160, 160, 160]
+data_root: data/raw/PointCloudModel
+train:
+  - path: 弯头1 - Cloud.ply
+    label: elbow
+  - path: 弯头2- Cloud.ply
+    label: elbow
+  - path: 弯头3- Cloud.ply
+    label: elbow
+  - path: 法兰1 - Cloud.ply
+    label: flange
+  - path: 法兰2 - Cloud.ply
+    label: flange
+  - path: 法兰3 - Cloud.ply
+    label: flange
+  - path: 直管1 - Cloud.ply
+    label: pipe
+  - path: 直管2 - Cloud.ply
+    label: pipe
+  - path: 直管3 - Cloud.ply
+    label: pipe
+val:
+  - path: 法兰3 - Cloud.ply
+    label: flange
+  - path: 弯头3- Cloud.ply
+    label: elbow
+  - path: 直管3 - Cloud.ply
+    label: pipe
+test:
+  - path: 01.ply
+  - path: 03.ply
+  - path: guan1 - Cloud.ply

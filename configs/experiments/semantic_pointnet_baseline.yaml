@@ -1,0 +1,19 @@
+dataset: configs/datasets/pipeline_semantic.yaml
+model:
+  name: pointnet_seg
+  d_feat: 64
+train:
+  epochs: 80
+  batch_points: 16384
+  mixed_fraction: 0.2
+  delta: 0.02
+  lr: 0.001
+  seed: 0
+  device: cpu
+  out_dir: runs/semantic_pointnet_baseline
+infer:
+  window_size: 2.0
+  stride: 1.5
+  points_per_window: 8192
+  voxel_size: 0.0
+  output_dir: outputs/semantic
