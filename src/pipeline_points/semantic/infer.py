@@ -58,12 +58,16 @@ def infer_xyz_tiled(
     points_per_window: int,
     device: torch.device,
 ) -> tuple[np.ndarray, np.ndarray]:
-    if points_per_window < 1:
-        raise ValueError("points_per_window must be at least 1")
-
     pts = np.asarray(xyz, dtype=np.float32)
     if pts.ndim != 2 or pts.shape[1] != 3:
         raise ValueError("xyz must be shaped (N, 3)")
+    validate_inference_setup(
+        device=device,
+        window_size=window_size,
+        stride=stride,
+        points_per_window=points_per_window,
+        voxel_size=0.0,
+    )
 
     model.eval()
     model = model.to(device)
@@ -87,7 +91,6 @@ def infer_xyz_tiled(
 
     sum_probs = np.zeros((n, num_classes), dtype=np.float64)
     counts = np.zeros((n,), dtype=np.float64)
-    rng = np.random.default_rng()
 
     with torch.no_grad():
         for ox in xs:
@@ -105,16 +108,21 @@ def infer_xyz_tiled(
                     if idx.size == 0:
                         continue
 
-                    replace = idx.size < points_per_window
-                    sel = rng.choice(idx, size=points_per_window, replace=replace)
-                    batch = torch.from_numpy(pts[sel])
-                    batch = batch.to(device=device, dtype=torch.float32).unsqueeze(0)
-                    probs = F.softmax(model(batch), dim=-1)[0].detach().cpu().numpy()
-                    for sample_i, point_i in enumerate(sel):
-                        sum_probs[int(point_i)] += probs[sample_i]
-                        counts[int(point_i)] += 1.0
+                    for start in range(0, idx.size, points_per_window):
+                        real_idx = idx[start : start + points_per_window]
+                        batch = torch.from_numpy(pts[real_idx])
+                        batch = batch.to(device=device, dtype=torch.float32).unsqueeze(0)
+                        probs = F.softmax(model(batch), dim=-1)[0].detach().cpu().numpy()
+                        sum_probs[real_idx] += probs
+                        counts[real_idx] += 1.0
 
-    fused = (sum_probs / np.maximum(counts, 1e-6)[:, np.newaxis]).astype(np.float32)
+    missed = np.flatnonzero(counts == 0)
+    if missed.size:
+        raise RuntimeError(
+            f"tiled inference left {missed.size} covered point(s) without predictions"
+        )
+
+    fused = (sum_probs / counts[:, np.newaxis]).astype(np.float32)
     return fused.argmax(axis=1).astype(np.int64), fused
 
 
@@ -132,6 +140,26 @@ def _maybe_voxel_downsample(xyz: np.ndarray, voxel_size: float) -> np.ndarray:
     pcd.points = o3d.utility.Vector3dVector(pts.astype(np.float64))
     downsampled = pcd.voxel_down_sample(voxel_size=float(voxel_size))
     return np.asarray(downsampled.points, dtype=np.float32)
+
+
+def validate_inference_setup(
+    *,
+    device: torch.device,
+    window_size: float,
+    stride: float,
+    points_per_window: int,
+    voxel_size: float,
+) -> None:
+    if window_size <= 0:
+        raise ValueError("window_size must be positive")
+    if stride <= 0:
+        raise ValueError("stride must be positive")
+    if points_per_window < 1:
+        raise ValueError("points_per_window must be at least 1")
+    if voxel_size < 0:
+        raise ValueError("voxel_size must be non-negative")
+    if device.type == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA requested but torch.cuda.is_available() is false")
 
 
 def parse_args() -> argparse.Namespace:
@@ -160,7 +188,13 @@ def _load_model_from_checkpoint(ckpt_path: Path, device: torch.device) -> PointN
         args_saved = {}
 
     d_feat = int(args_saved.get("d_feat", 64))
-    num_classes = len(ckpt.get("class_names") or [0, 1, 2, 3])
+    class_names = ckpt.get("class_names")
+    if class_names is None:
+        num_classes = 4
+    elif isinstance(class_names, list) and class_names:
+        num_classes = len(class_names)
+    else:
+        raise ValueError("checkpoint class_names must be a non-empty list")
     model = PointNetSeg(num_classes=num_classes, d_feat=d_feat)
     model.load_state_dict(ckpt["model"])
     model.to(device)
@@ -206,6 +240,14 @@ def main() -> None:
         else cfg.infer.points_per_window
     )
     output_dir = args.output if args.output is not None else cfg.infer.output_dir
+
+    validate_inference_setup(
+        device=device,
+        window_size=window_size,
+        stride=stride,
+        points_per_window=points_per_window,
+        voxel_size=voxel_size,
+    )
 
     checkpoint = args.checkpoint.expanduser().resolve()
     input_path = args.input.expanduser().resolve()
