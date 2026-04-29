@@ -25,7 +25,11 @@ class PointNetSeg(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        b, n, _ = x.shape
+        if x.ndim != 3 or x.shape[2] != 3:
+            raise ValueError("x must be shaped (B, N, 3)")
+        n = x.shape[1]
+        if n == 0:
+            raise ValueError("cannot segment an empty point dimension")
         t = x.transpose(1, 2)
         f = self.mlp1(t)
         glob = torch.max(f, dim=2, keepdim=True).values.expand(-1, -1, n)

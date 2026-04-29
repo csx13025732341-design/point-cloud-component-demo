@@ -5,6 +5,13 @@ import numpy as np
 from pipeline_points.semantic.config import CLASS_UNKNOWN
 
 
+def _validate_source_class(name: str, value: int) -> None:
+    if not isinstance(value, (int, np.integer)) or isinstance(value, bool):
+        raise ValueError(f"{name} must be an integer class id")
+    if not 0 <= int(value) < CLASS_UNKNOWN:
+        raise ValueError(f"{name} must be in range 0..{CLASS_UNKNOWN - 1}")
+
+
 def merge_two_clouds_with_boundary_unknown(
     xyz_a: np.ndarray,
     class_a: int,
@@ -16,12 +23,21 @@ def merge_two_clouds_with_boundary_unknown(
     seed: int | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     rng = np.random.default_rng(seed)
+    _validate_source_class("class_a", class_a)
+    _validate_source_class("class_b", class_b)
     if class_a == class_b:
         raise ValueError("need two distinct classes")
-    ca = np.array(xyz_a, dtype=np.float32, copy=False)
-    cb = np.array(xyz_b, dtype=np.float32, copy=False)
+    if delta <= 0:
+        raise ValueError("delta must be positive")
+    if max_points < 2:
+        raise ValueError("max_points must be at least 2")
+
+    ca = np.asarray(xyz_a, dtype=np.float32)
+    cb = np.asarray(xyz_b, dtype=np.float32)
     if ca.ndim != 2 or ca.shape[1] != 3 or cb.ndim != 2 or cb.shape[1] != 3:
         raise ValueError("both clouds must be shaped (N, 3)")
+    if ca.shape[0] == 0 or cb.shape[0] == 0:
+        raise ValueError("both clouds must be non-empty")
 
     def subsample(x: np.ndarray, n: int) -> np.ndarray:
         if x.shape[0] <= n:

@@ -9,6 +9,8 @@ def sample_points(xyz: np.ndarray, n: int, rng: np.random.Generator) -> np.ndarr
     x = np.asarray(xyz, dtype=np.float32)
     if x.ndim != 2 or x.shape[1] != 3:
         raise ValueError("xyz must be shaped (N, 3)")
+    if n <= 0:
+        raise ValueError("n must be positive")
     if x.shape[0] == 0:
         raise ValueError("cannot sample from an empty cloud")
     replace = x.shape[0] < n
