@@ -1,4 +1,4 @@
-"""Quick Open3D load smoke test for PLY files under PointCloudModel/."""
+"""Quick Open3D load smoke test for PLY files under data/raw/PointCloudModel/."""
 from __future__ import annotations
 
 import sys
@@ -8,23 +8,30 @@ import numpy as np
 import open3d as o3d
 
 
+def pointcloud_root() -> Path:
+    return Path(__file__).resolve().parents[1] / "data" / "raw" / "PointCloudModel"
+
+
 def main() -> int:
-    root = Path(__file__).resolve().parent.parent / "PointCloudModel"
+    root = pointcloud_root()
     if not root.is_dir():
         print(f"Missing folder: {root}", file=sys.stderr)
         return 1
 
-    files = sorted({p.resolve(): p for p in root.glob("*.ply")}.values(), key=lambda p: p.name.lower())
+    files = sorted(
+        {p.resolve(): p for p in root.glob("*.ply")}.values(),
+        key=lambda p: p.name.lower(),
+    )
     print(f"Found {len(files)} PLY file(s) under {root}\n", flush=True)
 
     for p in files:
-        rel = p.relative_to(root.parent)
+        rel = p.relative_to(root.parents[2])
         try:
             print(f"Loading {rel} ...", flush=True)
             pc = o3d.io.read_point_cloud(str(p))
             n = len(pc.points)
             if n == 0:
-                print(f"  EMPTY\n", flush=True)
+                print("  EMPTY\n", flush=True)
                 continue
             pts = np.asarray(pc.points)
             mn = pts.min(axis=0)
@@ -39,7 +46,7 @@ def main() -> int:
             print(f"  ERROR: {e}\n", flush=True)
 
     for t in sorted(root.glob("*.txt")):
-        print(f"[TXT] {t.name}  bytes={t.stat().st_size:,} (skipped — not PLY)", flush=True)
+        print(f"[TXT] {t.name}  bytes={t.stat().st_size:,} (skipped, not PLY)", flush=True)
 
     return 0
 
