@@ -1,0 +1,12 @@
+dataset: configs/datasets/pipeline_semantic.yaml
+method: geometry
+method_config:
+  device: cpu
+  d_feat: 64
+  epochs: 4
+  batch_points: 2048
+  lr: 0.001
+  seed: 0
+output_dir: outputs/segmentation_unified
+train: true
+

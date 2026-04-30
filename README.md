@@ -1,6 +1,6 @@
 # Pipeline Point Cloud Experiments
 
-本项目是管道点云研究实验工作台，用于组织点云分割路线、配置、实验输出和验证脚本。当前唯一可运行路线是深度学习语义分割，把点云逐点分成 `pipe`、`flange`、`elbow`、`unknown` 四类。
+本项目是管道点云研究实验工作台，用于组织点云分割路线、配置、实验输出和验证脚本。当前支持统一分割框架，可在同一入口下横向比较几何法与 PointNet++ 基线，目标类别为 `flange`、`pipe`、`elbow`。
 
 ## 安装
 
@@ -72,6 +72,31 @@ outputs/semantic/<case>/
 python tools/inspect_pointclouds.py
 ```
 
+## 统一框架横评入口
+
+几何法（无需训练权重）：
+
+```powershell
+python -m pipeline_points.segmentation.run --config configs/experiments/segmentation_unified.yaml --method geometry --train false
+```
+
+PointNet++ 基线（统一入口训练+评测+导出）：
+
+```powershell
+python -m pipeline_points.segmentation.run --config configs/experiments/segmentation_unified.yaml --method pointnetpp --train true
+```
+
+统一输出目录（示例）：
+
+```text
+outputs/segmentation_unified/<method>/
+  run_manifest.json
+  artifacts/
+  metrics/summary.json
+  metrics/summary.csv
+  cases/<cloud_name>/
+```
+
 ## 技术路线文档
 
 精简路线说明位于 `docs/designs/`：
@@ -80,3 +105,4 @@ python tools/inspect_pointclouds.py
 - [`geometry-first.md`](docs/designs/geometry-first.md)
 - [`skeleton-first.md`](docs/designs/skeleton-first.md)
 - [`instance-segmentation.md`](docs/designs/instance-segmentation.md)
+- [`unified-segmentation-framework.md`](docs/designs/unified-segmentation-framework.md)
