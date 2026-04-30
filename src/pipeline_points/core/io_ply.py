@@ -6,6 +6,24 @@ import numpy as np
 import open3d as o3d
 
 
+def _write_ascii_colored_ply(path: Path, pts: np.ndarray, rgb: np.ndarray) -> None:
+    with path.open("w", encoding="utf-8", newline="\n") as f:
+        f.write("ply\n")
+        f.write("format ascii 1.0\n")
+        f.write(f"element vertex {pts.shape[0]}\n")
+        f.write("property float x\n")
+        f.write("property float y\n")
+        f.write("property float z\n")
+        f.write("property uchar red\n")
+        f.write("property uchar green\n")
+        f.write("property uchar blue\n")
+        f.write("end_header\n")
+        if pts.shape[0] == 0:
+            return
+        data = np.concatenate([pts.astype(np.float32), rgb.astype(np.uint8)], axis=1)
+        np.savetxt(f, data, fmt=["%.6f", "%.6f", "%.6f", "%d", "%d", "%d"])
+
+
 def load_xyz(path: str | Path) -> np.ndarray:
     p = Path(path)
     if not p.is_file():
@@ -63,4 +81,7 @@ def save_colored_ply(path: str | Path, xyz: np.ndarray, rgb_uint8: np.ndarray) -
     pc = o3d.geometry.PointCloud()
     pc.points = o3d.utility.Vector3dVector(pts.astype(np.float64))
     pc.colors = o3d.utility.Vector3dVector(rgb.astype(np.float64) / 255.0)
-    o3d.io.write_point_cloud(str(p), pc)
+    ok = o3d.io.write_point_cloud(str(p), pc)
+    if not ok:
+        # Open3D may fail silently on some Windows/non-ASCII paths; fallback to ASCII PLY.
+        _write_ascii_colored_ply(p, pts, rgb)

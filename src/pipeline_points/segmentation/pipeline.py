@@ -41,6 +41,7 @@ class SegmentationPipeline:
 
         y_true_all: list[np.ndarray] = []
         y_pred_all: list[np.ndarray] = []
+        per_case_rows: list[dict[str, Any]] = []
         for cloud in split.val:
             xyz = self.dataset.load_cloud(cloud)
             pred = self.method.predict(xyz)
@@ -60,6 +61,18 @@ class SegmentationPipeline:
                     **pred.meta,
                 },
             )
+            # 当前是“整云分类”任务，所以每个 case 的预测取众数即可代表整云预测。
+            pred_idx = int(np.bincount(pred.labels, minlength=len(schema.class_names)).argmax())
+            gt_idx = schema.class_to_index[cloud.semantic_label]
+            per_case_rows.append(
+                {
+                    "case_name": cloud.path.stem,
+                    "gt_label": cloud.semantic_label,
+                    "pred_label": schema.class_names[pred_idx],
+                    "correct": pred_idx == gt_idx,
+                    "n_points": int(xyz.shape[0]),
+                }
+            )
 
         if not y_true_all:
             raise ValueError("val split is empty; cannot evaluate")
@@ -72,6 +85,12 @@ class SegmentationPipeline:
             output_root=self.output_dir,
             metrics=metrics,
             method_name=self.method.method_name,
+        )
+        self.exporter.export_per_case(
+            output_root=self.output_dir,
+            method_name=self.method.method_name,
+            rows=per_case_rows,
+            schema=schema,
         )
         self._export_run_manifest(metrics, training_meta)
         return metrics

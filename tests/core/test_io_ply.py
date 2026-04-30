@@ -28,7 +28,7 @@ def _write_ascii_ply(path: Path, vertices: list[tuple[float, float, float]]) -> 
 
 
 def test_load_xyz_shape_and_dtype():
-    path = Path("data/raw/PointCloudModel/弯头1 - Cloud.ply")
+    path = Path("data/raw/PointCloudModel/elbow1 - Cloud.ply")
     if not path.exists():
         pytest.skip("local point cloud data is not present")
     xyz = load_xyz(path)

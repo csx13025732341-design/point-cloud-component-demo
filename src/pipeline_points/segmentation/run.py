@@ -4,7 +4,11 @@ import argparse
 from pathlib import Path
 
 from pipeline_points.segmentation.config import YamlDatasetAdapter, load_unified_config
-from pipeline_points.segmentation.methods import GeometryHeuristicAdapter, PointNetPPAdapter
+from pipeline_points.segmentation.methods import (
+    GeometryHeuristicAdapter,
+    PointNetPPAdapter,
+    PointNetPPPointwiseAdapter,
+)
 from pipeline_points.segmentation.pipeline import SegmentationPipeline
 from pipeline_points.segmentation.registry import MethodRegistry
 
@@ -13,6 +17,8 @@ def _build_registry() -> MethodRegistry:
     registry = MethodRegistry()
     registry.register("geometry", lambda cfg: GeometryHeuristicAdapter(cfg))
     registry.register("pointnetpp", lambda cfg: PointNetPPAdapter(cfg))
+    # 逐点分割路线：训练时基于单部件云合成混合云 + 自动逐点 GT。
+    registry.register("pointnetpp_pp", lambda cfg: PointNetPPPointwiseAdapter(cfg))
     return registry
 
 

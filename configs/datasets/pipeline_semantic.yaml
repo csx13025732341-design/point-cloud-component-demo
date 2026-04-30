@@ -10,30 +10,30 @@ colors:
   unknown: [160, 160, 160]
 data_root: PointCloudModel
 train:
-  - path: 弯头1 - Cloud.ply
+  - path: elbow1 - Cloud.ply
     label: elbow
-  - path: 弯头2- Cloud.ply
+  - path: elbow2 - Cloud.ply
     label: elbow
-  - path: 弯头3- Cloud.ply
+  - path: elbow3 - Cloud.ply
     label: elbow
-  - path: 法兰1 - Cloud.ply
+  - path: flange1 - Cloud.ply
     label: flange
-  - path: 法兰2 - Cloud.ply
+  - path: flange2 - Cloud.ply
     label: flange
-  - path: 法兰3 - Cloud.ply
+  - path: flange3 - Cloud.ply
     label: flange
-  - path: 直管1 - Cloud.ply
+  - path: pipe1 - Cloud.ply
     label: pipe
-  - path: 直管2 - Cloud.ply
+  - path: pipe2 - Cloud.ply
     label: pipe
-  - path: 直管3 - Cloud.ply
+  - path: pipe3 - Cloud.ply
     label: pipe
 val:
-  - path: 法兰3 - Cloud.ply
+  - path: flange3 - Cloud.ply
     label: flange
-  - path: 弯头3- Cloud.ply
+  - path: elbow3 - Cloud.ply
     label: elbow
-  - path: 直管3 - Cloud.ply
+  - path: pipe3 - Cloud.ply
     label: pipe
 test:
   - path: 01.ply
